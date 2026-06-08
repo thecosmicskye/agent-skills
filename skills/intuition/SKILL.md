@@ -1,6 +1,6 @@
 ---
 name: intuition
-description: Use this skill when interacting with the Intuition Protocol on-chain. Follow these instructions to produce correct transactions for creating atoms, triples, depositing into vaults, and reading protocol state. Triggers on tasks involving Intuition, atoms, triples, vaults, attestations, or the $TRUST token.
+description: Use this skill when interacting with the Intuition Protocol on-chain. Follow these instructions to produce correct transactions for creating atoms, triples, depositing into vaults, reading protocol state, and managing ERC-7710 delegations for bounded agent writes. Triggers on tasks involving Intuition, atoms, triples, vaults, attestations, delegations, ERC-7710, agents, or the $TRUST token.
 license: MIT
 metadata:
   author: jonathanprozzi
@@ -39,6 +39,17 @@ For creating atoms, triples, depositing, or redeeming — requires a funded wall
 6. **Run approval and simulation gates.** Apply policy checks and dry-run with `cast call` (see `reference/simulation.md`). If policy requires approval, output an approval request object instead of an executable tx.
 7. **Output machine-readable JSON.** Emit exactly one object per write: executable tx `{to, data, value, chainId}`, an approval request object when policy requires review, or a `pin_failed` object when structured atom pinning fails before write generation.
 8. **Verify after broadcast.** Once the caller's wallet layer broadcasts the tx, confirm the result using `reference/post-write-verification.md`: receipt status, deterministic term-ID reconstruction for creation ops, on-chain state deltas for deposits/redeems, optional event decoding, and indexer-lag handling before trusting GraphQL for the new state.
+
+### Path C: Delegation Operations
+
+For granting or revoking ERC-7710 delegation authority so a delegate can execute bounded Intuition writes.
+
+1. **Load delegation reference.** Read `reference/delegation.md` for deployed `DelegationManager`/enforcer addresses, ABI fragments, data model, and execution encoding.
+2. **Evaluate authority.** Read `reference/delegation-authority.md` and classify the requested authority as `pass`, `approval_required`, or `fail`. Do not create no-caveat autonomous delegations.
+3. **Build the underlying Intuition write when creating delegation authority.** Use Path B operation docs to produce the exact `MultiVault` tx that the delegation will allow, or define the bounded reusable operation set and runtime validator.
+4. **Create or revoke.** Use `operations/create-delegation.md` for signing an off-chain delegation packet, or `operations/revoke-delegation.md` for the on-chain `disableDelegation` transaction.
+5. **Simulate both layers.** A delegated write must pass normal Intuition operation simulation and the `redeemDelegations` simulation before broadcast.
+6. **Verify after broadcast.** For redemption, verify the Intuition state change with `reference/post-write-verification.md`. For revocation, confirm `disabledDelegations(getDelegationHash(delegation)) == true`.
 
 ### Transitioning from Read to Write
 
@@ -117,7 +128,7 @@ Use base-10 strings for top-level numeric transaction fields (`value`,
 Read these files when performing the corresponding operation:
 
 ```
-reference/                        (Path A: read-only — load these directly)
+reference/                        (shared references — load the relevant file directly)
   network-config.md               Canonical network metadata, session env values, and viem chain defs
   graphql-queries.md              GraphQL discovery — search, traverse, aggregate, graph landscape
   nested-triples.md                Nested triple composition and term-aware rendering
@@ -128,8 +139,10 @@ reference/                        (Path A: read-only — load these directly)
   simulation.md                   Dry run / simulate writes before executing
   autonomous-policy.md            Approval modes, policy schema, and execution gates
   runtime-enforcement.md          Blocking validator flow before signing
+  delegation.md                   ERC-7710 delegation contracts, ABI fragments, and encoding patterns
+  delegation-authority.md         Least-authority policy for agent delegation
 
-operations/                       (Path B: writes — run session setup first)
+operations/                       (Path B writes and Path C delegation operations)
   create-atoms.md                 Create atom vaults from URI data
   create-triples.md               Create triple vaults linking three terms
   deposit.md                      Deposit $TRUST into a vault, mint shares
@@ -137,6 +150,8 @@ operations/                       (Path B: writes — run session setup first)
   batch-deposit.md                Deposit into multiple vaults in one transaction
   batch-redeem.md                 Redeem from multiple vaults in one transaction
   approve.md                      Grant/revoke deposit or redemption approval for delegated flows
+  create-delegation.md            Sign a bounded ERC-7710 delegation for Intuition writes
+  revoke-delegation.md            Disable a signed ERC-7710 delegation on-chain
 ```
 
 ## Protocol Model
